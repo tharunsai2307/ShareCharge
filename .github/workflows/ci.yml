@@ -1,0 +1,35 @@
+name: ChargeShare CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  typescript-monorepo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build:packages
+      - run: npm run prisma:generate
+      - run: npm run build
+      - run: npm run test:backend
+
+  python-ai-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install AI dependencies
+        run: pip install -r services/ai-engine/requirements.txt
+      - name: Run AI Engine tests
+        working-directory: services/ai-engine
+        run: pytest -v

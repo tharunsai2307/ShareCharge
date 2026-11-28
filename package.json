@@ -1,0 +1,35 @@
+{
+  "name": "chargeshare-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ChargeShare – AI-Powered Peer-to-Peer EV Charging & Energy Marketplace",
+  "workspaces": [
+    "apps/*",
+    "services/backend",
+    "services/iot-gateway",
+    "packages/*"
+  ],
+  "scripts": {
+    "build:packages": "npm run build --workspace=@chargeshare/shared-config && npm run build --workspace=@chargeshare/shared-types && npm run build --workspace=@chargeshare/validation && npm run build --workspace=@chargeshare/api-client",
+    "build": "npm run build:packages && npm run build --workspace=@chargeshare/backend && npm run build --workspace=@chargeshare/iot-gateway && npm run build --workspace=@chargeshare/admin",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:backend": "npm run dev --workspace=@chargeshare/backend",
+    "dev:admin": "npm run dev --workspace=@chargeshare/admin",
+    "dev:iot": "npm run dev --workspace=@chargeshare/iot-gateway",
+    "dev:mobile": "npm run start --workspace=@chargeshare/mobile",
+    "prisma:generate": "npm run prisma:generate --workspace=@chargeshare/backend",
+    "prisma:migrate": "npm run prisma:migrate --workspace=@chargeshare/backend",
+    "prisma:seed": "npm run prisma:seed --workspace=@chargeshare/backend",
+    "test:backend": "npm run test --workspace=@chargeshare/backend"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "dependencies": {
+    "firebase": "^13.4.0"
+  }
+}

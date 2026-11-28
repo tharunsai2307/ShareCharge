@@ -1,0 +1,913 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis, btree_gist]
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum RoleName {
+  DRIVER
+  HOST
+  ORG_ADMIN
+  SUPPORT_OPERATOR
+  ADMIN
+}
+
+enum UserMode {
+  DRIVER
+  HOST
+}
+
+enum StationType {
+  RESIDENTIAL
+  COMMERCIAL
+}
+
+enum CurrentType {
+  AC
+  DC
+}
+
+enum ConnectorType {
+  TYPE_2
+  CCS2
+  CHADEMO
+  BHARAT_AC001
+  BHARAT_DC001
+  WALL_SOCKET_15A
+}
+
+enum VerificationStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum ChargerOperationalStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  OFFLINE
+  FAULTED
+  MAINTENANCE
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CHECKED_IN
+  CHARGING
+  COMPLETED
+  REJECTED
+  EXPIRED
+  CANCELLED
+  INTERRUPTED
+}
+
+enum SessionMode {
+  SIMULATION
+  HARDWARE
+}
+
+enum SessionStatus {
+  INITIALIZING
+  ACTIVE
+  STOPPING
+  COMPLETED
+  INTERRUPTED
+  FAILED
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum RefundStatus {
+  INITIATED
+  PROCESSED
+  FAILED
+}
+
+enum LedgerAccountType {
+  PLATFORM_REVENUE
+  HOST_PAYABLE
+  DRIVER_RECEIVABLE
+  TAX_GST_PAYABLE
+  ESCROW_CLEARING
+}
+
+enum LedgerDirection {
+  DEBIT
+  CREDIT
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  SETTLED
+  FAILED
+}
+
+enum DisputeStatus {
+  OPEN
+  INVESTIGATING
+  RESOLVED
+  ESCALATED
+  CLOSED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_USER
+  RESOLVED
+  CLOSED
+}
+
+// ============================================================================
+// 1. IDENTITY & ACCESS
+// ============================================================================
+
+model User {
+  id             String    @id @default(uuid()) @db.Uuid
+  supabaseUserId String?   @unique @map("supabase_user_id")
+  email          String    @unique
+  passwordHash   String?   @map("password_hash")
+  fullName       String    @map("full_name")
+  phone          String?
+  avatarUrl      String?   @map("avatar_url")
+  activeMode     UserMode  @default(DRIVER) @map("active_mode")
+  isVerified     Boolean   @default(false) @map("is_verified")
+  isActive       Boolean   @default(true) @map("is_active")
+  expoPushToken  String?   @map("expo_push_token")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  roles               UserRole[]
+  driverProfile       DriverProfile?
+  hostProfile         HostProfile?
+  organizationMembers OrganizationMember[]
+  driverBookings      Booking[]            @relation("DriverBookings")
+  hostBookings        Booking[]            @relation("HostBookings")
+  bookingEvents       BookingEvent[]
+  reviews             Review[]
+  disputes            Dispute[]            @relation("DisputeReporter")
+  chargingSessions    ChargingSession[]
+  payments            Payment[]
+  notifications       Notification[]
+  supportTickets      SupportTicket[]      @relation("TicketCreator")
+  assignedTickets     SupportTicket[]      @relation("TicketAssignee")
+  auditLogs           AuditLog[]
+  verificationsActed  ChargerVerification[] @relation("VerificationReviewer")
+  ledgerAccounts      LedgerAccount[]
+
+  @@index([email])
+  @@map("users")
+}
+
+model UserRole {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  role      RoleName
+  grantedAt DateTime @default(now()) @map("granted_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
+  @@map("user_roles")
+}
+
+model DriverProfile {
+  id                  String   @id @default(uuid()) @db.Uuid
+  userId              String   @unique @map("user_id") @db.Uuid
+  licenseNumber       String?  @map("license_number")
+  preferredConnectors String[] @default([]) @map("preferred_connectors")
+  totalSessions       Int      @default(0) @map("total_sessions")
+  totalEnergyWh       Int      @default(0) @map("total_energy_wh")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicles Vehicle[]
+
+  @@map("driver_profiles")
+}
+
+model HostProfile {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @unique @map("user_id") @db.Uuid
+  displayName      String   @map("display_name")
+  hostType         StationType @default(RESIDENTIAL) @map("host_type")
+  isVerifiedHost   Boolean  @default(false) @map("is_verified_host")
+  kycDocumentUrl   String?  @map("kyc_document_url")
+  upiOrBankMasked  String?  @map("upi_or_bank_masked")
+  totalEarningsPaise Int    @default(0) @map("total_earnings_paise")
+  pendingPayoutPaise Int    @default(0) @map("pending_payout_paise")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stations Station[]
+  payouts  HostPayout[]
+
+  @@map("host_profiles")
+}
+
+model Vehicle {
+  id                 String        @id @default(uuid()) @db.Uuid
+  driverProfileId    String        @map("driver_profile_id") @db.Uuid
+  make               String
+  model              String
+  year               Int
+  registrationNumber String        @map("registration_number")
+  connectorType      ConnectorType @map("connector_type")
+  batteryCapacityKwh Float         @map("battery_capacity_kwh")
+  currentSocPercent  Float?        @map("current_soc_percent")
+  maxChargingPowerKw Float         @map("max_charging_power_kw")
+  isDefault          Boolean       @default(false) @map("is_default")
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  driverProfile DriverProfile @relation(fields: [driverProfileId], references: [id], onDelete: Cascade)
+  bookings      Booking[]
+
+  @@index([driverProfileId])
+  @@map("vehicles")
+}
+
+model Organization {
+  id           String             @id @default(uuid()) @db.Uuid
+  name         String
+  legalName    String             @map("legal_name")
+  gstNumber    String?            @map("gst_number")
+  contactEmail String             @map("contact_email")
+  contactPhone String             @map("contact_phone")
+  status       VerificationStatus @default(PENDING)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  members  OrganizationMember[]
+  stations Station[]
+
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  role           RoleName @default(ORG_ADMIN)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@map("organization_members")
+}
+
+// ============================================================================
+// 2. INFRASTRUCTURE (Stations & Chargers with PostGIS Geography)
+// ============================================================================
+
+model Station {
+  id                 String                                 @id @default(uuid()) @db.Uuid
+  hostProfileId      String                                 @map("host_profile_id") @db.Uuid
+  organizationId     String?                                @map("organization_id") @db.Uuid
+  name               String
+  stationType        StationType                            @map("station_type")
+  addressLine1       String                                 @map("address_line1")
+  addressLine2       String?                                @map("address_line2")
+  landmark           String?
+  city               String
+  state              String
+  postalCode         String                                 @map("postal_code")
+  latitude           Float
+  longitude          Float
+  publicLatitude     Float                                  @map("public_latitude")
+  publicLongitude    Float                                  @map("public_longitude")
+  location           Unsupported("geography(Point, 4326)")?
+  accessInstructions String?                                @map("access_instructions")
+  gateCode           String?                                @map("gate_code")
+  amenities          String[]                               @default([])
+  isActive           Boolean                                @default(true) @map("is_active")
+  createdAt          DateTime                               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  hostProfile  HostProfile   @relation(fields: [hostProfileId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  chargers     Charger[]
+
+  @@index([city, stationType])
+  @@index([hostProfileId])
+  @@map("stations")
+}
+
+model Charger {
+  id                  String                   @id @default(uuid()) @db.Uuid
+  stationId           String                   @map("station_id") @db.Uuid
+  name                String
+  description         String?
+  currentType         CurrentType              @map("current_type")
+  maxPowerKw          Float                    @map("max_power_kw")
+  operationalStatus   ChargerOperationalStatus @default(AVAILABLE) @map("operational_status")
+  verificationStatus  VerificationStatus       @default(PENDING) @map("verification_status")
+  autoAcceptBookings  Boolean                  @default(false) @map("auto_accept_bookings")
+  isSimulatedHardware Boolean                  @default(true) @map("is_simulated_hardware")
+  ocppIdentity        String?                  @unique @map("ocpp_identity")
+  deviceSecretHash    String?                  @map("device_secret_hash")
+  lastHeartbeatAt     DateTime?                @map("last_heartbeat_at") @db.Timestamptz(6)
+  images              String[]                 @default([])
+  verificationDocs    String[]                 @default([]) @map("verification_docs")
+  ratingAvg           Float                    @default(0) @map("rating_avg")
+  reviewCount         Int                      @default(0) @map("review_count")
+  createdAt           DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  station                Station                 @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  connectors             ChargerConnector[]
+  pricing                ChargerPricing?
+  availabilityWindows    ChargerAvailability[]
+  maintenanceRecords     ChargerMaintenance[]
+  verifications          ChargerVerification[]
+  bookings               Booking[]
+  sessions               ChargingSession[]
+  reviews                Review[]
+  telemetry              ChargerTelemetry[]
+  deviceEvents           DeviceEvent[]
+  pricingRecommendations PricingRecommendation[]
+  recommendationLogs     RecommendationLog[]
+
+  @@index([stationId])
+  @@index([verificationStatus, operationalStatus])
+  @@map("chargers")
+}
+
+model ChargerConnector {
+  id              String                   @id @default(uuid()) @db.Uuid
+  chargerId       String                   @map("charger_id") @db.Uuid
+  connectorNumber Int                      @map("connector_number")
+  connectorType   ConnectorType            @map("connector_type")
+  currentType     CurrentType              @map("current_type")
+  maxPowerKw      Float                    @map("max_power_kw")
+  status          ChargerOperationalStatus @default(AVAILABLE)
+  createdAt       DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  charger  Charger           @relation(fields: [chargerId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+  sessions ChargingSession[]
+
+  @@unique([chargerId, connectorNumber])
+  @@index([connectorType])
+  @@map("charger_connectors")
+}
+
+model ChargerPricing {
+  id                      String   @id @default(uuid()) @db.Uuid
+  chargerId               String   @unique @map("charger_id") @db.Uuid
+  pricePerKwhPaise        Int      @map("price_per_kwh_paise")
+  idleFeePerMinPaise      Int      @default(0) @map("idle_fee_per_min_paise")
+  minimumChargePaise      Int      @default(0) @map("minimum_charge_paise")
+  minPriceLimitPaise      Int      @map("min_price_limit_paise")
+  maxPriceLimitPaise      Int      @map("max_price_limit_paise")
+  currency                String   @default("INR")
+  isDynamicPricingEnabled Boolean  @default(false) @map("is_dynamic_pricing_enabled")
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  charger Charger @relation(fields: [chargerId], references: [id], onDelete: Cascade)
+
+  @@map("charger_pricing")
+}
+
+model ChargerAvailability {
+  id          String  @id @default(uuid()) @db.Uuid
+  chargerId   String  @map("charger_id") @db.Uuid
+  dayOfWeek   Int     @map("day_of_week") // 0 = Sun ... 6 = Sat
+  startMinute Int     @map("start_minute")
+  endMinute   Int     @map("end_minute")
+  isAvailable Boolean @default(true) @map("is_available")
+
+  charger Charger @relation(fields: [chargerId], references: [id], onDelete: Cascade)
+
+  @@unique([chargerId, dayOfWeek, startMinute])
+  @@map("charger_availability")
+}
+
+model ChargerMaintenance {
+  id          String    @id @default(uuid()) @db.Uuid
+  chargerId   String    @map("charger_id") @db.Uuid
+  title       String
+  description String?
+  startsAt    DateTime  @map("starts_at") @db.Timestamptz(6)
+  endsAt      DateTime? @map("ends_at") @db.Timestamptz(6)
+  isResolved  Boolean   @default(false) @map("is_resolved")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  charger Charger @relation(fields: [chargerId], references: [id], onDelete: Cascade)
+
+  @@index([chargerId, startsAt])
+  @@map("charger_maintenance")
+}
+
+model ChargerVerification {
+  id          String             @id @default(uuid()) @db.Uuid
+  chargerId   String             @map("charger_id") @db.Uuid
+  reviewerId  String?            @map("reviewer_id") @db.Uuid
+  status      VerificationStatus
+  notes       String?
+  documentUrls String[]          @default([]) @map("document_urls")
+  reviewedAt  DateTime?          @map("reviewed_at") @db.Timestamptz(6)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  charger  Charger @relation(fields: [chargerId], references: [id], onDelete: Cascade)
+  reviewer User?   @relation("VerificationReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([chargerId, createdAt])
+  @@map("charger_verifications")
+}
+
+// ============================================================================
+// 3. MARKETPLACE (Bookings, Reviews, Disputes)
+// ============================================================================
+
+model Booking {
+  id                    String        @id @default(uuid()) @db.Uuid
+  bookingCode           String        @unique @map("booking_code")
+  driverId              String        @map("driver_id") @db.Uuid
+  hostId                String        @map("host_id") @db.Uuid
+  chargerId             String        @map("charger_id") @db.Uuid
+  connectorId           String        @map("connector_id") @db.Uuid
+  vehicleId             String?       @map("vehicle_id") @db.Uuid
+  status                BookingStatus @default(PENDING)
+  startTime             DateTime      @map("start_time") @db.Timestamptz(6)
+  endTime               DateTime      @map("end_time") @db.Timestamptz(6)
+  agreedPricePerKwhPaise Int          @map("agreed_price_per_kwh_paise")
+  estimatedEnergyWh     Int           @map("estimated_energy_wh")
+  estimatedAmountPaise  Int           @map("estimated_amount_paise")
+  qrCheckInToken        String?       @unique @map("qr_check_in_token")
+  idempotencyKey        String?       @unique @map("idempotency_key")
+  cancellationReason    String?       @map("cancellation_reason")
+  expiresAt             DateTime?     @map("expires_at") @db.Timestamptz(6)
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  driver    User             @relation("DriverBookings", fields: [driverId], references: [id])
+  host      User             @relation("HostBookings", fields: [hostId], references: [id])
+  charger   Charger          @relation(fields: [chargerId], references: [id])
+  connector ChargerConnector @relation(fields: [connectorId], references: [id])
+  vehicle   Vehicle?         @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+
+  events   BookingEvent[]
+  session  ChargingSession?
+  payments Payment[]
+  reviews  Review[]
+  disputes Dispute[]
+
+  @@index([driverId, status])
+  @@index([hostId, status])
+  @@index([connectorId, startTime, endTime])
+  @@map("bookings")
+}
+
+model BookingEvent {
+  id         String         @id @default(uuid()) @db.Uuid
+  bookingId  String         @map("booking_id") @db.Uuid
+  actorId    String?        @map("actor_id") @db.Uuid
+  fromStatus BookingStatus? @map("from_status")
+  toStatus   BookingStatus  @map("to_status")
+  note       String?
+  metadata   Json?
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  actor   User?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([bookingId, createdAt])
+  @@map("booking_events")
+}
+
+model Review {
+  id        String   @id @default(uuid()) @db.Uuid
+  bookingId String   @unique @map("booking_id") @db.Uuid
+  chargerId String   @map("charger_id") @db.Uuid
+  driverId  String   @map("driver_id") @db.Uuid
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  charger Charger @relation(fields: [chargerId], references: [id], onDelete: Cascade)
+  driver  User    @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@index([chargerId, createdAt])
+  @@map("reviews")
+}
+
+model Dispute {
+  id          String        @id @default(uuid()) @db.Uuid
+  bookingId   String        @map("booking_id") @db.Uuid
+  reporterId  String        @map("reporter_id") @db.Uuid
+  category    String
+  description String
+  status      DisputeStatus @default(OPEN)
+  resolution  String?
+  resolvedAt  DateTime?     @map("resolved_at") @db.Timestamptz(6)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  booking  Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  reporter User    @relation("DisputeReporter", fields: [reporterId], references: [id])
+
+  @@index([status, createdAt])
+  @@map("disputes")
+}
+
+// ============================================================================
+// 4. CHARGING & IOT TELEMETRY
+// ============================================================================
+
+model ChargingSession {
+  id                     String        @id @default(uuid()) @db.Uuid
+  bookingId              String        @unique @map("booking_id") @db.Uuid
+  chargerId              String        @map("charger_id") @db.Uuid
+  connectorId            String        @map("connector_id") @db.Uuid
+  driverId               String        @map("driver_id") @db.Uuid
+  ocppTransactionId      Int?          @map("ocpp_transaction_id")
+  mode                   SessionMode   @default(SIMULATION)
+  isSimulated            Boolean       @default(true) @map("is_simulated")
+  status                 SessionStatus @default(INITIALIZING)
+  initialMeterWh         Int           @default(0) @map("initial_meter_wh")
+  currentMeterWh         Int           @default(0) @map("current_meter_wh")
+  finalMeterWh           Int?          @map("final_meter_wh")
+  energyConsumedWh       Int           @default(0) @map("energy_consumed_wh")
+  currentPowerWatts      Int           @default(0) @map("current_power_watts")
+  agreedPricePerKwhPaise Int           @map("agreed_price_per_kwh_paise")
+  energyChargePaise      Int           @default(0) @map("energy_charge_paise")
+  platformFeePaise       Int           @default(0) @map("platform_fee_paise")
+  gstPaise               Int           @default(0) @map("gst_paise")
+  totalBillPaise         Int           @default(0) @map("total_bill_paise")
+  startedAt              DateTime      @default(now()) @map("started_at") @db.Timestamptz(6)
+  endedAt                DateTime?     @map("ended_at") @db.Timestamptz(6)
+
+  booking       Booking        @relation(fields: [bookingId], references: [id])
+  charger       Charger        @relation(fields: [chargerId], references: [id])
+  connector     ChargerConnector @relation(fields: [connectorId], references: [id])
+  driver        User           @relation(fields: [driverId], references: [id])
+  meterReadings MeterReading[]
+  events        SessionEvent[]
+  payments      Payment[]
+
+  @@index([status, startedAt])
+  @@index([chargerId, startedAt])
+  @@map("charging_sessions")
+}
+
+model MeterReading {
+  id          String   @id @default(uuid()) @db.Uuid
+  sessionId   String   @map("session_id") @db.Uuid
+  meterWh     Int      @map("meter_wh")
+  powerWatts  Int      @map("power_watts")
+  voltageMv   Int?     @map("voltage_mv")
+  currentMa   Int?     @map("current_ma")
+  socPercent  Float?   @map("soc_percent")
+  isSimulated Boolean  @default(true) @map("is_simulated")
+  recordedAt  DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+
+  session ChargingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, recordedAt])
+  @@map("meter_readings")
+}
+
+model SessionEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  sessionId String   @map("session_id") @db.Uuid
+  eventType String   @map("event_type")
+  payload   Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  session ChargingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@map("session_events")
+}
+
+model ChargerTelemetry {
+  id               String   @id @default(uuid()) @db.Uuid
+  chargerId        String   @map("charger_id") @db.Uuid
+  temperatureC     Float?   @map("temperature_c")
+  voltageV         Float?   @map("voltage_v")
+  currentA         Float?   @map("current_a")
+  powerWatts       Int      @default(0) @map("power_watts")
+  connectorStatus  String   @map("connector_status")
+  firmwareVersion  String?  @map("firmware_version")
+  isSimulated      Boolean  @default(true) @map("is_simulated")
+  recordedAt       DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+
+  charger Charger @relation(fields: [chargerId], references: [id], onDelete: Cascade)
+
+  @@index([chargerId, recordedAt])
+  @@map("charger_telemetry")
+}
+
+model DeviceEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  chargerId  String   @map("charger_id") @db.Uuid
+  ocppAction String   @map("ocpp_action")
+  messageId  String   @map("message_id")
+  errorCode  String?  @map("error_code")
+  payload    Json
+  isSimulated Boolean @default(true) @map("is_simulated")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  charger Charger @relation(fields: [chargerId], references: [id], onDelete: Cascade)
+
+  @@index([chargerId, createdAt])
+  @@map("device_events")
+}
+
+// ============================================================================
+// 5. FINANCE & DOUBLE-ENTRY LEDGER (INR Integer Paise)
+// ============================================================================
+
+model Payment {
+  id                 String        @id @default(uuid()) @db.Uuid
+  bookingId          String        @map("booking_id") @db.Uuid
+  sessionId          String?       @map("session_id") @db.Uuid
+  driverId           String        @map("driver_id") @db.Uuid
+  razorpayOrderId    String        @unique @map("razorpay_order_id")
+  razorpayPaymentId  String?       @unique @map("razorpay_payment_id")
+  razorpaySignature  String?       @map("razorpay_signature")
+  idempotencyKey     String?       @unique @map("idempotency_key")
+  amountPaise        Int           @map("amount_paise")
+  currency           String        @default("INR")
+  status             PaymentStatus @default(CREATED)
+  isSimulated        Boolean       @default(true) @map("is_simulated")
+  paidAt             DateTime?     @map("paid_at") @db.Timestamptz(6)
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  booking      Booking          @relation(fields: [bookingId], references: [id])
+  session      ChargingSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  driver       User             @relation(fields: [driverId], references: [id])
+  refunds      Refund[]
+  transactions Transaction[]
+  platformFees PlatformFee[]
+
+  @@index([bookingId])
+  @@index([driverId, status])
+  @@map("payments")
+}
+
+model Refund {
+  id               String       @id @default(uuid()) @db.Uuid
+  paymentId        String       @map("payment_id") @db.Uuid
+  razorpayRefundId String?      @unique @map("razorpay_refund_id")
+  amountPaise      Int          @map("amount_paise")
+  reason           String
+  status           RefundStatus @default(INITIATED)
+  isSimulated      Boolean      @default(true) @map("is_simulated")
+  processedAt      DateTime?    @map("processed_at") @db.Timestamptz(6)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  payment Payment @relation(fields: [paymentId], references: [id])
+
+  @@index([paymentId])
+  @@map("refunds")
+}
+
+model Transaction {
+  id          String   @id @default(uuid()) @db.Uuid
+  paymentId   String?  @map("payment_id") @db.Uuid
+  payoutId    String?  @map("payout_id") @db.Uuid
+  type        String // PAYMENT_CAPTURE | REFUND | HOST_SETTLEMENT | PLATFORM_COMMISSION
+  reference   String   @unique
+  amountPaise Int      @map("amount_paise")
+  currency    String   @default("INR")
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  payment       Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  payout        HostPayout?   @relation(fields: [payoutId], references: [id], onDelete: SetNull)
+  ledgerEntries LedgerEntry[]
+
+  @@index([type, createdAt])
+  @@map("transactions")
+}
+
+model LedgerAccount {
+  id           String            @id @default(uuid()) @db.Uuid
+  ownerUserId  String?           @map("owner_user_id") @db.Uuid
+  accountCode  String            @unique @map("account_code")
+  accountType  LedgerAccountType @map("account_type")
+  balancePaise Int               @default(0) @map("balance_paise")
+  currency     String            @default("INR")
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  ownerUser User?         @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  entries   LedgerEntry[]
+
+  @@map("ledger_accounts")
+}
+
+model LedgerEntry {
+  id            String          @id @default(uuid()) @db.Uuid
+  transactionId String          @map("transaction_id") @db.Uuid
+  accountId     String          @map("account_id") @db.Uuid
+  direction     LedgerDirection
+  amountPaise   Int             @map("amount_paise")
+  memo          String?
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  transaction Transaction   @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  account     LedgerAccount @relation(fields: [accountId], references: [id])
+
+  @@index([accountId, createdAt])
+  @@map("ledger_entries")
+}
+
+model HostPayout {
+  id          String       @id @default(uuid()) @db.Uuid
+  hostProfileId String     @map("host_profile_id") @db.Uuid
+  amountPaise Int          @map("amount_paise")
+  status      PayoutStatus @default(PENDING)
+  reference   String       @unique
+  isSimulated Boolean      @default(true) @map("is_simulated")
+  settledAt   DateTime?    @map("settled_at") @db.Timestamptz(6)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  hostProfile  HostProfile   @relation(fields: [hostProfileId], references: [id])
+  transactions Transaction[]
+
+  @@index([hostProfileId, status])
+  @@map("host_payouts")
+}
+
+model PlatformFee {
+  id             String   @id @default(uuid()) @db.Uuid
+  paymentId      String   @map("payment_id") @db.Uuid
+  feeBps         Int      @map("fee_bps")
+  feeAmountPaise Int      @map("fee_amount_paise")
+  gstAmountPaise Int      @map("gst_amount_paise")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@map("platform_fees")
+}
+
+// ============================================================================
+// 6. AI INTELLIGENCE & MODEL METADATA
+// ============================================================================
+
+model ModelVersion {
+  id          String   @id @default(uuid()) @db.Uuid
+  modelName   String   @map("model_name")
+  version     String
+  algorithm   String
+  metrics     Json
+  isSynthetic Boolean  @default(true) @map("is_synthetic")
+  isActive    Boolean  @default(true) @map("is_active")
+  trainedAt   DateTime @default(now()) @map("trained_at") @db.Timestamptz(6)
+
+  demandForecasts       DemandForecast[]
+  pricingRecommendations PricingRecommendation[]
+  recommendationLogs    RecommendationLog[]
+
+  @@unique([modelName, version])
+  @@map("model_versions")
+}
+
+model DemandForecast {
+  id                 String   @id @default(uuid()) @db.Uuid
+  modelVersionId     String?  @map("model_version_id") @db.Uuid
+  zoneId             String   @map("zone_id")
+  zoneName           String   @map("zone_name")
+  city               String
+  latitude           Float
+  longitude          Float
+  forecastTimestamp  DateTime @map("forecast_timestamp") @db.Timestamptz(6)
+  hourOfDay          Int      @map("hour_of_day")
+  dayOfWeek          Int      @map("day_of_week")
+  predictedBookings  Float    @map("predicted_bookings")
+  predictedEnergyKwh Float    @map("predicted_energy_kwh")
+  utilizationRatio   Float    @map("utilization_ratio")
+  demandLevel        String   @map("demand_level")
+  isSynthetic        Boolean  @default(true) @map("is_synthetic")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  modelVersion ModelVersion? @relation(fields: [modelVersionId], references: [id], onDelete: SetNull)
+
+  @@index([city, forecastTimestamp])
+  @@map("demand_forecasts")
+}
+
+model PricingRecommendation {
+  id                  String   @id @default(uuid()) @db.Uuid
+  chargerId           String   @map("charger_id") @db.Uuid
+  modelVersionId      String?  @map("model_version_id") @db.Uuid
+  currentPricePaise   Int      @map("current_price_paise")
+  suggestedPricePaise Int      @map("suggested_price_paise")
+  demandLevel         String   @map("demand_level")
+  utilizationRatio    Float    @map("utilization_ratio")
+  reasons             String[] @default([])
+  hostApproved        Boolean? @map("host_approved")
+  respondedAt         DateTime? @map("responded_at") @db.Timestamptz(6)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  charger      Charger       @relation(fields: [chargerId], references: [id], onDelete: Cascade)
+  modelVersion ModelVersion? @relation(fields: [modelVersionId], references: [id], onDelete: SetNull)
+
+  @@index([chargerId, createdAt])
+  @@map("pricing_recommendations")
+}
+
+model RecommendationLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String?  @map("user_id") @db.Uuid
+  chargerId      String   @map("charger_id") @db.Uuid
+  modelVersionId String?  @map("model_version_id") @db.Uuid
+  rank           Int
+  score          Float
+  explanation    String[] @default([])
+  queryContext   Json     @map("query_context")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  charger      Charger       @relation(fields: [chargerId], references: [id], onDelete: Cascade)
+  modelVersion ModelVersion? @relation(fields: [modelVersionId], references: [id], onDelete: SetNull)
+
+  @@index([chargerId, createdAt])
+  @@map("recommendation_logs")
+}
+
+// ============================================================================
+// 7. OPERATIONS (Notifications, Support Tickets, Audit Logs)
+// ============================================================================
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  title     String
+  body      String
+  category  String
+  data      Json?
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+model SupportTicket {
+  id          String       @id @default(uuid()) @db.Uuid
+  creatorId   String       @map("creator_id") @db.Uuid
+  assigneeId  String?      @map("assignee_id") @db.Uuid
+  subject     String
+  description String
+  priority    String       @default("MEDIUM")
+  status      TicketStatus @default(OPEN)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  creator  User  @relation("TicketCreator", fields: [creatorId], references: [id])
+  assignee User? @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  @@index([status, priority])
+  @@map("support_tickets")
+}
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorId      String?  @map("actor_id") @db.Uuid
+  action       String
+  resourceType String   @map("resource_type")
+  resourceId   String?  @map("resource_id")
+  ipAddress    String?  @map("ip_address")
+  metadata     Json?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([resourceType, createdAt])
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}

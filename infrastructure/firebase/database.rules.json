@@ -1,0 +1,16 @@
+{
+  "rules": {
+    "chargeshare": {
+      ".read": true,
+      ".write": true
+    },
+    "sessions": {
+      ".read": true,
+      ".write": "auth != null"
+    },
+    "chargers": {
+      ".read": true,
+      ".write": "auth != null"
+    }
+  }
+}

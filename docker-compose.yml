@@ -1,0 +1,119 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: chargeshare-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-chargeshare}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chargeshare_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-chargeshare}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./infrastructure/database/init-postgis.sql:/docker-entrypoint-initdb.d/01-init-postgis.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-chargeshare} -d ${POSTGRES_DB:-chargeshare}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: chargeshare-redis
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+      - ./infrastructure/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  mqtt:
+    image: eclipse-mosquitto:2.0
+    container_name: chargeshare-mqtt
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - mqtt_data:/mosquitto/data
+      - ./infrastructure/mqtt/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  ai-engine:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/ai-engine.Dockerfile
+    container_name: chargeshare-ai-engine
+    environment:
+      AI_ENGINE_PORT: 8000
+      AI_INTERNAL_API_KEY: ${AI_INTERNAL_API_KEY:-dev_ai_internal_key}
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    container_name: chargeshare-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ai-engine:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-chargeshare}:${POSTGRES_PASSWORD:-chargeshare_dev_password}@postgres:5432/${POSTGRES_DB:-chargeshare}?schema=public
+      REDIS_URL: redis://redis:6379
+      AI_ENGINE_URL: http://ai-engine:8000
+      AI_INTERNAL_API_KEY: ${AI_INTERNAL_API_KEY:-dev_ai_internal_key}
+      JWT_SECRET: ${JWT_SECRET:-dev_only_super_secret_jwt_key_change_in_production_min_32_chars}
+      PAYMENT_SIMULATION_MODE: ${PAYMENT_SIMULATION_MODE:-true}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-rzp_test_placeholder}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-rzp_test_secret_placeholder}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-rzp_webhook_secret_placeholder}
+      BACKEND_IOT_API_KEY: ${BACKEND_IOT_API_KEY:-dev_iot_backend_bridge_key}
+    ports:
+      - "4000:4000"
+
+  iot-gateway:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/iot-gateway.Dockerfile
+    container_name: chargeshare-iot-gateway
+    depends_on:
+      - mqtt
+      - backend
+    environment:
+      IOT_GATEWAY_PORT: 8085
+      MQTT_BROKER_URL: mqtt://mqtt:1883
+      BACKEND_INTERNAL_URL: http://backend:4000
+      BACKEND_IOT_API_KEY: ${BACKEND_IOT_API_KEY:-dev_iot_backend_bridge_key}
+      IOT_DEVICE_JWT_SECRET: ${IOT_DEVICE_JWT_SECRET:-dev_iot_device_secret_change_in_production}
+    ports:
+      - "8085:8085"
+
+  admin:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/admin.Dockerfile
+    container_name: chargeshare-admin
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  pg_data:
+  redis_data:
+  mqtt_data:

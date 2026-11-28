@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@layer base {
+  :root {
+    --cs-bg: #f6f8f7;
+    --cs-surface: #ffffff;
+    --cs-border: #e2e8e4;
+    --cs-primary: #0f766e;
+    --cs-primary-hover: #115e59;
+    --cs-ink: #0f172a;
+    --cs-muted: #475569;
+  }
+
+  html.dark {
+    --cs-bg: #0b1115;
+    --cs-surface: #131c22;
+    --cs-border: #25333c;
+    --cs-ink: #f1f5f9;
+    --cs-muted: #94a3b8;
+  }
+
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--cs-bg);
+    color: var(--cs-ink);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Clean dark mode surface & text overrides when html.dark is active */
+html.dark .bg-\[\#F6F8F7\] {
+  background-color: #0b1115;
+}
+html.dark .bg-white {
+  background-color: #131c22;
+}
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-100 {
+  background-color: #1a262e;
+}
+html.dark .border-\[\#E2E8E4\],
+html.dark .border-\[\#DCE3DF\] {
+  border-color: #25333c;
+}
+html.dark .divide-\[\#E2E8E4\] > :not(:last-child) {
+  border-color: #25333c;
+}
+html.dark .text-slate-900 {
+  color: #f1f5f9;
+}
+html.dark .text-slate-800,
+html.dark .text-slate-700 {
+  color: #cbd5e1;
+}
+html.dark .text-slate-600,
+html.dark .text-slate-500 {
+  color: #94a3b8;
+}
+html.dark .bg-\[\#E6F4F1\] {
+  background-color: rgba(20, 184, 166, 0.16);
+}
+html.dark .text-\[\#0F766E\] {
+  color: #2dd4bf;
+}
+html.dark input,
+html.dark select {
+  background-color: #0f171c;
+  color: #f1f5f9;
+}
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/70:hover,
+html.dark .hover\:bg-slate-100:hover {
+  background-color: #1e2b33;
+}

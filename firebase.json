@@ -1,0 +1,8 @@
+{
+  "database": {
+    "rules": "infrastructure/firebase/database.rules.json"
+  },
+  "firestore": {
+    "rules": "infrastructure/firebase/firestore.rules"
+  }
+}
