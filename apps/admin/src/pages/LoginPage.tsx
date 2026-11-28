@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Building2, Car, Lock, Moon, ShieldCheck, Sun, UserPlus, Zap } from 'lucide-react';
+import { ArrowRight, Building2, Car, Lock, Moon, ShieldCheck, Sun, UserPlus, Zap } from 'lucide-react';
 import { useAuth, type WebPortalRole } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
-const PORTAL_TABS: Array<{ id: WebPortalRole; label: string; icon: typeof Car }> = [
-  { id: 'DRIVER', label: 'EV Driver', icon: Car },
-  { id: 'HOST', label: 'Station Owner', icon: Building2 },
-  { id: 'ADMIN', label: 'Admin', icon: ShieldCheck }
+const PORTAL_TABS: Array<{ id: WebPortalRole; label: string; demoSub: string; icon: typeof Car }> = [
+  { id: 'DRIVER', label: 'EV Driver', demoSub: 'Map & charge', icon: Car },
+  { id: 'HOST', label: 'Station Owner', demoSub: 'Sites & payouts', icon: Building2 },
+  { id: 'ADMIN', label: 'Admin', demoSub: 'Ops console', icon: ShieldCheck }
 ];
 
 export function LoginPage() {
@@ -118,23 +118,60 @@ export function LoginPage() {
           </div>
         )}
 
-        <div className="mb-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-            One-Click Demo Login
+        <div className="mb-4 rounded-xl border border-[#DCE3DF] bg-slate-50 p-3.5">
+          <div className="flex items-center justify-between mb-2.5">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+              Instant Demo Access
+            </span>
+            <span className="text-[11px] font-medium text-[#0F766E]">No password needed</span>
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            {PORTAL_TABS.map(({ id, label, icon: Icon }) => (
+
+          {(() => {
+            const activeTab = PORTAL_TABS.find((t) => t.id === portal) ?? PORTAL_TABS[0];
+            const ActiveIcon = activeTab.icon;
+            return (
               <button
-                key={`demo-${id}`}
                 type="button"
-                onClick={() => void handleOneClick(id)}
+                onClick={() => void handleOneClick(portal)}
                 disabled={submitting}
-                className="flex flex-col items-center justify-center gap-1 rounded-lg border border-[#0F766E]/25 bg-[#E6F4F1]/70 hover:bg-[#0F766E] hover:text-white text-[#0F766E] py-2.5 px-2 text-xs font-semibold transition-colors disabled:opacity-60"
+                className="w-full mb-2.5 flex items-center justify-between gap-2 rounded-lg bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-60 text-white font-semibold px-3.5 py-2.5 text-sm transition-colors"
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{label}</span>
+                <span className="flex items-center gap-2">
+                  <ActiveIcon className="h-4 w-4 shrink-0" />
+                  <span>
+                    {submitting
+                      ? 'Signing in...'
+                      : `One-Click ${activeTab.label} Demo Login`}
+                  </span>
+                </span>
+                <ArrowRight className="h-4 w-4 shrink-0" />
               </button>
-            ))}
+            );
+          })()}
+
+          <div className="grid grid-cols-3 gap-2">
+            {PORTAL_TABS.map(({ id, label, demoSub, icon: Icon }) => {
+              const selected = portal === id;
+              return (
+                <button
+                  key={`demo-${id}`}
+                  type="button"
+                  onClick={() => void handleOneClick(id)}
+                  disabled={submitting}
+                  className={`flex flex-col items-start gap-0.5 rounded-lg border px-2.5 py-2 text-left transition-colors disabled:opacity-60 ${
+                    selected
+                      ? 'border-[#0F766E] bg-[#E6F4F1] text-[#0F766E]'
+                      : 'border-[#DCE3DF] bg-white text-slate-800 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-semibold w-full">
+                    <Icon className="h-3.5 w-3.5 shrink-0 text-[#0F766E]" />
+                    <span className="truncate">{id === 'HOST' ? 'Owner' : label}</span>
+                  </div>
+                  <span className="text-[10px] text-slate-500 truncate w-full">{demoSub}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 

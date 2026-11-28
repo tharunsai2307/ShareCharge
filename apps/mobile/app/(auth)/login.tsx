@@ -87,6 +87,44 @@ export default function LoginScreen() {
           </Text>
         </View>
 
+        <View style={[styles.demoCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.demoHeader}>
+            <Text style={[styles.demoTitle, { color: colors.textMuted }]}>Instant Demo Access</Text>
+            <Text style={[styles.demoHint, { color: colors.primary }]}>One-tap login</Text>
+          </View>
+          <View style={styles.demoRow}>
+            <TouchableOpacity
+              onPress={() => handleOneClickDemo('DRIVER')}
+              disabled={loading}
+              activeOpacity={0.85}
+              style={[styles.demoPrimaryBtn, { backgroundColor: colors.primary, opacity: loading ? 0.65 : 1 }]}
+            >
+              <Ionicons name="car" size={18} color={colors.primaryText} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.demoBtnTitle, { color: colors.primaryText }]}>EV Driver</Text>
+                <Text style={[styles.demoBtnSub, { color: colors.primaryText, opacity: 0.85 }]}>
+                  Find & book
+                </Text>
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => handleOneClickDemo('HOST')}
+              disabled={loading}
+              activeOpacity={0.85}
+              style={[
+                styles.demoOutlineBtn,
+                { backgroundColor: colors.primarySoft, borderColor: colors.primary, opacity: loading ? 0.65 : 1 }
+              ]}
+            >
+              <Ionicons name="flash" size={18} color={colors.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.demoBtnTitle, { color: colors.primary }]}>Owner Demo</Text>
+                <Text style={[styles.demoBtnSub, { color: colors.textMuted }]}>Host & earn</Text>
+              </View>
+            </TouchableOpacity>
+          </View>
+        </View>
+
         <View style={[styles.formCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.label, { color: colors.text }]}>Email</Text>
           <TextInput
@@ -138,33 +176,6 @@ export default function LoginScreen() {
               Continue with Google
             </Text>
           </TouchableOpacity>
-
-          <View style={styles.demoDivider}>
-            <View style={[styles.demoLine, { backgroundColor: colors.border }]} />
-            <Text style={{ fontSize: 11, fontWeight: '600', color: colors.textMuted, textTransform: 'uppercase' }}>
-              One-click demo login
-            </Text>
-            <View style={[styles.demoLine, { backgroundColor: colors.border }]} />
-          </View>
-
-          <View style={styles.demoRow}>
-            <TouchableOpacity
-              onPress={() => handleOneClickDemo('DRIVER')}
-              disabled={loading}
-              style={[styles.demoBtn, { borderColor: colors.border, backgroundColor: colors.bg }]}
-            >
-              <Ionicons name="car-outline" size={16} color={colors.primary} />
-              <Text style={[styles.demoBtnText, { color: colors.text }]}>EV Driver Demo</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => handleOneClickDemo('HOST')}
-              disabled={loading}
-              style={[styles.demoBtn, { borderColor: colors.border, backgroundColor: colors.bg }]}
-            >
-              <Ionicons name="flash-outline" size={16} color={colors.primary} />
-              <Text style={[styles.demoBtnText, { color: colors.text }]}>Owner Demo</Text>
-            </TouchableOpacity>
-          </View>
         </View>
 
         <TouchableOpacity
@@ -182,7 +193,7 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   scroll: { flexGrow: 1, justifyContent: 'center', padding: spacing.xl },
-  header: { marginBottom: spacing.xl },
+  header: { marginBottom: spacing.lg },
   logoBox: {
     width: 44,
     height: 44,
@@ -193,6 +204,44 @@ const styles = StyleSheet.create({
   },
   brand: { fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
   sub: { fontSize: 14, marginTop: spacing.xs, lineHeight: 20 },
+  demoCard: {
+    borderWidth: 1,
+    borderRadius: radii.lg,
+    padding: spacing.md,
+    marginBottom: spacing.lg
+  },
+  demoHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.sm
+  },
+  demoTitle: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
+  demoHint: { fontSize: 11, fontWeight: '600' },
+  demoRow: { flexDirection: 'row', gap: spacing.sm },
+  demoPrimaryBtn: {
+    flex: 1,
+    borderRadius: radii.md,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 52
+  },
+  demoOutlineBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: radii.md,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 52
+  },
+  demoBtnTitle: { fontSize: 13, fontWeight: '700' },
+  demoBtnSub: { fontSize: 11, marginTop: 1 },
   formCard: {
     borderWidth: 1,
     borderRadius: radii.lg,
@@ -233,26 +282,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: spacing.md
   },
-  secondaryBtnText: { fontWeight: '600', fontSize: 14 },
-  demoDivider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: spacing.lg,
-    marginBottom: spacing.md
-  },
-  demoLine: { flex: 1, height: 1 },
-  demoRow: { flexDirection: 'row', gap: spacing.sm },
-  demoBtn: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: radii.md,
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 8
-  },
-  demoBtnText: { fontSize: 13, fontWeight: '600' }
+  secondaryBtnText: { fontWeight: '600', fontSize: 14 }
 });
